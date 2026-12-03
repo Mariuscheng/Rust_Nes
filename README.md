@@ -1,10 +1,28 @@
 # 🎮 Rust_Nes — NES 模擬器
 
-以 Rust 實作的 Nintendo Entertainment System (NES / FC) 模擬器，具備完整的 CPU、PPU、APU 模擬與即時音訊輸出。
-
 [![verify](https://github.com/Mariuscheng/Rust_Nes/actions/workflows/verify.yml/badge.svg)](https://github.com/Mariuscheng/Rust_Nes/actions/workflows/verify.yml)
 [![Rust](https://img.shields.io/badge/rust-edition%202024-orange.svg)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+![Mario 1-1，由模擬器即時渲染](docs/demo.gif)
+
+*ROM 不隨此 repo 釋出；GIF 是模擬器自己的畫面輸出。*
+
+以 Rust 從零實作的 NES 模擬器：6502（256 個 opcode，含非官方指令）、cycle-accurate 的
+PPU/APU、9 種 mapper。`unsafe` 只出現在 `main.rs` 的兩個 Win32 FFI 呼叫；熱路徑沒有
+動態分派，也沒有 `Rc<RefCell<_>>`。
+
+**工程亮點**
+
+- **規則寫進編譯器，不寫進文件**：`unwrap`/`expect`/`todo`/無理由的 `#[allow]` 以 deny
+  執行，例外只能寫 `#[expect(lint, reason)]`；`scripts/verify.ps1` 一條指令跑完 fmt、
+  clippy、政策掃描與 56 個測試。
+- **存檔格式是契約**：單一 codec、版本 byte、byte-identical 往返、fresh-console 續跑，
+  外加長度／雜湊 pin——改格式沒 bump 版本會直接紅（[ADR-005](docs/design-decisions.md)）。
+- **決策可追溯**：7 條 ADR 記錄當時的選項、否決了什麼、代價是什麼
+  （[`docs/design-decisions.md`](docs/design-decisions.md)）。
+- **相容性有數據**：63 個 ROM 回歸、290 片掃描盤點，失敗項附根因
+  （[`docs/test-rom-coverage.md`](docs/test-rom-coverage.md)）。
 
 ## ✨ 功能特色
 
@@ -19,6 +37,20 @@
 - **Battery Save** — 卡匣電池存檔（NROM/MMC1/MMC3/MMC5/FME-7）：啟動時讀取與 ROM 同名的 `.sav`，每 30 秒自動存檔、關閉模擬器時再寫回
 - **Headless 模式** — 支援無視窗執行以進行自動化測試
 - **Mapper 支援** — NROM(0)、MMC1(1)、UxROM(2)、CNROM(3)、MMC3(4)、MMC5(5)、AxROM(7)、VRC6(24/26)、FME-7(69)
+
+## 📊 驗證與數據
+
+| 項目 | 數字 | 出處 |
+| --- | --- | --- |
+| 單元／契約測試 | 56 個（存檔 round-trip、格式 pin、9 個 mapper） | `scripts/verify.ps1` |
+| ROM 回歸 | 63 個 test、實際開機 134 片 | `scripts/verify.ps1 -Full` |
+| ROM 掃描盤點 | 290 片：103 PASS、4 FAIL、6 TIMEOUT、168 無 `$6000` 協定 | [`test-rom-coverage.md`](docs/test-rom-coverage.md) |
+| 畫面節奏（Mario, 20 s） | p50 16.62 ms、p99 18.44 ms，單核約 29% | [`architecture.md`](docs/architecture.md) §2.6 |
+| MMC3 CHR 同步（Kirby） | 3.87 → 2.72 ms/幀（−29%） | [`chr-banking.md`](docs/chr-banking.md) §5 |
+| CI | fmt + clippy + 2 個政策掃描；**不含行為測試**（[ADR-006](docs/design-decisions.md)） | `.github/workflows/verify.yml` |
+
+已知缺口：DMA 仲裁未達 sub-cycle、`ppu_read_buffer` 卡住、MMC5 CHR bank / ExRAM /
+scanline IRQ 未實作——完整清單與根因在 [`test-rom-coverage.md`](docs/test-rom-coverage.md)。
 
 ## 🎮 按鍵映射
 
