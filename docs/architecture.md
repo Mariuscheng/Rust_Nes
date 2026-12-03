@@ -154,8 +154,10 @@ NES 的 frame 不是 60 Hz：89342 PPU dots ÷ 3 = 29780.67 CPU cycles，在 1.7
 - 量測（Mario，20 秒）：p50 = 16.62 ms、p99 = 18.44 ms、最大 20.45 ms，音訊佇列
   穩定在 2–4 個 buffer，CPU 約 29 % 單核。修正前 p50 = 19.41 ms、p90 = 21.09 ms，
   且每幾格就出現 1.9 ms 的暴衝。
-- minifb 0.24 沒有 vsync，present 只是 `InvalidateRect` + message loop；60.0 Hz 螢幕
-  與 60.0988 Hz 的差異會讓 DWM 每 ~10 秒重複一格，這是更新率差，不是節奏 bug。
+- minifb 0.29 仍沒有 vsync：`WindowOptions` 沒有這個欄位，`set_target_fps()` 只是
+  sleep 形式的限速；Windows 後端是 GDI `StretchDIBits`（`InvalidateRect` + message
+  loop），不等待 vblank。60.0 Hz 螢幕與 60.0988 Hz 的差異會讓 DWM 每 ~10 秒重複一格，
+  這是更新率差，不是節奏 bug。
 
 ### 2.7 存檔格式（save state）
 

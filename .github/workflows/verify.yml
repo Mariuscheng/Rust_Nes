@@ -57,5 +57,18 @@ jobs:
             exit 1
           }
 
+      - name: "policy: comment ratchet"
+        shell: pwsh
+        run: |
+          $baseline = (Get-Content .github/comment-baseline.txt |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -First 1)
+          $count = @(
+            Get-ChildItem src -Recurse -Filter *.rs |
+              Select-String -Pattern '^\s*//(?![/!])' |
+              Where-Object { $_.Line -notmatch 'SAFETY:' }
+          ).Count
+          Write-Host "plain comments: $count (baseline $baseline)"
+          if ($count -gt [int]$baseline) { exit 1 }
+
       - name: test target compiles
         run: cargo test --locked

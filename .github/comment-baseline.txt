@@ -1,0 +1,4 @@
+# Plain `//` comment lines allowed under src/.
+# Doc comments (`///`, `//!`) and `// SAFETY:` are not counted.
+# This number may only go down: lower it in the change that removes comments.
+453

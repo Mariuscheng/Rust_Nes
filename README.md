@@ -120,10 +120,12 @@ src/
 ```
 
 本機測試 harness 與驗證腳本**不包含在 repo 內**（`testing/`、`scripts/`、`tools/` 在
-`.gitignore` 裡，只存在本機）；`docs/` 則保留 [`docs/README.md`](docs/README.md)、
-[`docs/architecture.md`](docs/architecture.md)、[`docs/hardware-timing.md`](docs/hardware-timing.md)、
-[`docs/chr-banking.md`](docs/chr-banking.md) 與 [`docs/test-rom-coverage.md`](docs/test-rom-coverage.md)
-共五份核心規格文件，上面 `src/` 的清單就是本 repo 的全部程式碼。
+`.gitignore` 裡，只存在本機）；`docs/` 保留六份已定案文件，入口是
+[`docs/README.md`](docs/README.md)：架構（[architecture](docs/architecture.md)）、決策
+（[design-decisions](docs/design-decisions.md)）、功能驗證地圖
+（[verification](docs/verification.md)）、硬體時序（[hardware-timing](docs/hardware-timing.md)）、
+CHR 深潛（[chr-banking](docs/chr-banking.md)）與 ROM 覆蓋（[test-rom-coverage](docs/test-rom-coverage.md)）。
+上面 `src/` 的清單就是本 repo 的全部程式碼。
 
 ## 🧪 執行測試
 
@@ -232,7 +234,7 @@ CHR 同步的取捨：mapper 寫入後立即同步到 PPU 的 8 KiB CHR 副本�
   cycle 相位與 OAM/DMC 仲裁仍未 sub-cycle 精確，`sprdma_and_dmc_dma`、
   `dma_2007_read`、`dma_4016_read`、`double_2007_read` 尚未對上硬體輸出。
 - Reset 已實作（`NesConsole::reset`）：CPU 7-cycle 重置序列、PPU/APU 暫存器歸零、APU 重播最後一次 `$4017` 值。mapper 端只有 MMC1（shift register / control）與 MMC3（bank/IRQ 暫存器）會重設，其餘 mapper 假設遊戲在 reset handler 內自己重寫 bank；重置也不清 VRAM/OAM/調色盤/RAM。
-- 沒有 vsync：minifb 0.24 不提供，畫面由 DWM 以螢幕更新率合成。NES 是 60.0988 Hz、60 Hz 螢幕是 60.000 Hz，所以每約 10 秒會有一格被重複顯示（所有以音訊為時鐘、未做動態取樣率補償的模擬器都一樣）；拖動視窗時主迴圈被 Windows 的 modal message loop 擋住，音訊會短暫斷掉，放開後節奏會自動補回。
+- 沒有 vsync：minifb 0.29 仍不提供——`WindowOptions` 沒有這個欄位，`set_target_fps()` 只是 sleep 形式的限速；Windows 後端是 GDI `StretchDIBits`（`InvalidateRect` + message loop），不等待 vblank。畫面由 DWM 以螢幕更新率合成。NES 是 60.0988 Hz、60 Hz 螢幕是 60.000 Hz，所以每約 10 秒會有一格被重複顯示（所有以音訊為時鐘、未做動態取樣率補償的模擬器都一樣）；拖動視窗時主迴圈被 Windows 的 modal message loop 擋住，音訊會短暫斷掉，放開後節奏會自動補回。
 - 只支援 NTSC；`pal_apu_tests`、`nes15-PAL` 這類 PAL 時序的 ROM 不適用。
 - 測試程式碼全部放在本機 `testing/`（不發布），clone 下來 `cargo test` 會是 0 tests。
 - 除錯腳本與驗證腳本（`tools/`、`scripts/`）留在本機；`docs/` 收錄核心架構與硬體時序規格文件。

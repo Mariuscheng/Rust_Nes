@@ -12,7 +12,7 @@
 
 ## 1. 完成的定義
 
-- 改動完成 = `pwsh -File scripts/verify.ps1` 回傳 0（零格式差異、零警告、零政策違規、測試通過）。
+- 改動完成 = `pwsh -File scripts/verify.ps1` 回傳 0（零格式差異、零警告、零政策違規、測試通過）。改到使用者可見行為時，同步更新 `docs/verification.md` 的對應列。
 - CI（GitHub Actions）只驗格式、lint、政策與編譯：`testing/`、`scripts/`、`tools/` 都不上傳，workflow 內嵌同樣的指令。**通過 CI 不等於完成，本機跑過才算。**
 - 動到 `cpu/`、`ppu/`、`apu/`、`bus.rs`、`rom/mappers/` 的可觀察行為 → 再加 `-Full`（跑 blargg 套件）。
 - 沒跑過不能說「完成」；跑不過不能以「與本次無關」結案，要回報。
@@ -32,6 +32,7 @@
 | 時間運算不得裸減 | `clippy::unchecked_time_subtraction` = deny | 「這裡不會小於零」 |
 | 不得 inline 抑制 | `scripts/verify.ps1` 掃 `#[allow(` | 「先關掉這個 lint」 |
 | 不得留 marker | `scripts/verify.ps1` 掃 `TODO/FIXME/HACK/XXX` | 「有空再處理」 |
+| 註解只減不增 | comment ratchet：`verify.ps1` 與 CI 比對 `.github/comment-baseline.txt` | 「先寫註解解釋，之後再重構」 |
 
 規則只改設定檔，不靠在文件裡提醒。加規則或放寬規則都是契約變更（§4）。
 

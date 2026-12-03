@@ -130,8 +130,9 @@
 - **決定**：2。
 - **代價**：規則必須「加入當天就全綠」才不會被例外淹沒（一次套用 `deny(unwrap, expect)`
   曾產生 123 個警告，其中 119 個在測試碼）；`#[expect]` 仍是人工例外，需要寫理由；
-  **目前 `src/` 仍有 456 條 `//` 註解**：裝飾性橫幅已移除，其餘多數是硬體事實與
-  測試依據（保留，不應為了合規而刪）。
+  **目前 `src/` 仍有 453 條 `//` 註解**（裝飾性橫幅已移除，其餘多為硬體事實與測試依據）。
+  這條規則現在不是 prose：`verify.ps1` 與 CI 的 comment ratchet 以
+  `.github/comment-baseline.txt` 鎖住上限，只准往下調。
 - **驗證**：`scripts/verify.ps1` 的五個階段（fmt / clippy / 兩個掃描 / 測試）；
   `clippy::pedantic` 全組 852 條與 `restriction` 全組 6364 條已實測並明確拒絕，
   理由記錄在 `AGENTS.md` §8。
