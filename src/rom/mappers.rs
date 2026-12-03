@@ -22,8 +22,6 @@ pub use mapper5::Mapper5;
 pub use mapper7::Mapper7;
 pub use vrc6::Vrc6;
 
-// ── MapperVariant: static enum 取代 Box<dyn Mapper> ──
-
 macro_rules! delegate {
     ($self:expr, $method:ident $(, $arg:expr)*) => {
         match $self {

@@ -23,7 +23,6 @@ pub(super) fn sprite_pattern_bank(sprite_h: u16, tile_id: u8, ctrl_bank: u16) ->
 }
 
 impl PPU {
-    // ── OAM evaluation (for NEXT scanline) ──
     // Evaluates sprites on the CURRENT scanline to determine which ones
     // will be visible on the NEXT scanline.
 

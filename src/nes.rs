@@ -111,9 +111,7 @@ impl NesConsole {
         self.bus.drain_audio()
     }
 
-    // ════════════════════════════════════════════════════
     // Core emulation
-    // ════════════════════════════════════════════════════
 
     /// Execute one CPU instruction and advance PPU/APU.
     /// The caller is responsible for handling frame boundaries.
@@ -123,24 +121,21 @@ impl NesConsole {
     /// dispatched at instruction boundaries; the PPU drives the NMI line as a
     /// level and the CPU edge-detects it.
     pub fn step(&mut self) {
-        // ── 1. Execute CPU instruction ──
         self.cpu.step(&mut self.bus);
 
-        // ── 2. OAM DMA requested by $4014 runs right after the instruction.
-        //       The CPU is halted for 513/514 cycles while PPU and APU keep
-        //       advancing. The interrupt poll for the instruction that wrote
-        //       $4014 happens before the transfer: an IRQ already pending there
-        //       is serviced as soon as the DMA finishes (return address is the
-        //       instruction after the write), while an IRQ that only shows up
-        //       during the DMA waits for one more instruction. cpu_interrupts
-        //       4-irq_and_dma pins exactly that split. ──
+        // OAM DMA requested by $4014 runs right after the instruction. The CPU
+        // is halted for 513/514 cycles while PPU and APU keep advancing. The
+        // interrupt poll for the instruction that wrote $4014 happens before
+        // the transfer: an IRQ already pending there is serviced as soon as the
+        // DMA finishes (return address is the instruction after the write),
+        // while an IRQ that only shows up during the DMA waits for one more
+        // instruction. cpu_interrupts 4-irq_and_dma pins exactly that split.
         let delay = self.cpu.poll_delay;
         let irq_before_dma = self.bus.irq_asserted_before_tick(delay);
         if let Some(page) = self.bus.take_dma_request() {
             let _ = self.bus.run_dma(page);
         }
 
-        // ── 3. Interrupt dispatch (NMI first: it is not maskable) ──
         // The 6502 polls the interrupt lines on the cycle before its last one
         // (a taken branch without a page cross is one cycle earlier again,
         // see `CPU::poll_delay`).
@@ -157,7 +152,6 @@ impl NesConsole {
             self.cpu.irq(&mut self.bus);
         }
 
-        // ── 4. Pay DMC DMA stalls raised during interrupt vectoring ──
         let stalled = self.bus.take_immediate_stolen_cycles();
         for _ in 0..stalled {
             self.bus.tick();
@@ -178,9 +172,7 @@ impl NesConsole {
         }
     }
 
-    // ════════════════════════════════════════════════════
     // Save / Load state
-    // ════════════════════════════════════════════════════
 
     pub fn save_state(&self, path: &str) {
         let mut out = Writer::new();

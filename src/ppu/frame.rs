@@ -4,8 +4,6 @@ use super::{NES_PALETTE, NT_BASE, PPU};
 use crate::constants::{DOTS_PER_SCANLINE, SCANLINES_PER_FRAME};
 
 impl PPU {
-    // ── Per-cycle tick ──
-
     pub fn tick(&mut self, ppu_cycles: u16) {
         for _ in 0..ppu_cycles {
             // The $2002 read-suppression window is a single PPU dot.
@@ -67,7 +65,6 @@ impl PPU {
             let is_pre_render = self.scanline == 261;
             let is_render_line = is_visible_line || is_pre_render;
 
-            // ── Per-cycle rendering ──
             if self.rendering_enabled && is_render_line {
                 self.tick_render_line();
             } else if is_visible_line && self.cycle >= 1 && self.cycle <= 256 {
@@ -124,12 +121,10 @@ impl PPU {
         let is_visible = self.scanline < 240;
         let is_pre_render = self.scanline == 261;
 
-        // ── OAM evaluation (cycles 1-256) ──
         if is_visible || is_pre_render {
             self.oam_evaluate();
         }
 
-        // ── Tile fetches ──
         let sub_cycle = cycle % 8;
 
         // Render the pixel from the current shift-register state: bit 15 is
@@ -138,7 +133,6 @@ impl PPU {
             self.render_pixel();
         }
 
-        // ── BG shift register advancement ──
         // Shift AFTER rendering, so the pixel at px uses the bit that was at
         // position 15 at the start of the dot. The prefetch also shifts, which
         // moves the first prefetched tile into the high byte before the second
@@ -165,8 +159,6 @@ impl PPU {
             self.fetch_bg_tile(sub_cycle);
         }
     }
-
-    // ── A12 tracking (MMC3 IRQ clock) ──
 
     /// Advances address-bus bit 12 for the dot about to run.
     ///
@@ -210,8 +202,6 @@ impl PPU {
             self.hold_a12();
         }
     }
-
-    // ── Background tile fetching ──
 
     fn fetch_bg_tile(&mut self, sub_cycle: u16) {
         let coarse_x = (self.v as u8) & 0x1F;
@@ -301,8 +291,6 @@ impl PPU {
         }
     }
 
-    // ── Per-pixel output ──
-
     fn render_pixel(&mut self) {
         let px = (self.cycle - 1) as usize;
         let py = self.scanline as usize;
@@ -331,7 +319,6 @@ impl PPU {
         };
         let bg_opaque = bg_pixel != 0;
 
-        // ── Sprite pixel ──
         let mut spr_pixel: u8 = 0;
         let mut spr_palette: u8 = 0;
         let mut spr_behind = false;
@@ -381,7 +368,6 @@ impl PPU {
             self.status.sprite_zero_hit = true;
         }
 
-        // ── Final color ──
         let final_idx: u8;
         if spr_visible {
             if bg_opaque {

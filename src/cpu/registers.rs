@@ -7,7 +7,6 @@
 
 use super::core::CPU;
 
-// ── Status flag constants ──
 pub const FLAG_C: u8 = 0x01;
 pub const FLAG_Z: u8 = 0x02;
 pub const FLAG_I: u8 = 0x04;
@@ -18,8 +17,6 @@ pub const FLAG_V: u8 = 0x40;
 pub const FLAG_N: u8 = 0x80;
 
 impl CPU {
-    // ── Status flag accessors (p is a raw u8) ──
-
     #[inline]
     pub fn carry(&self) -> bool {
         (self.p & FLAG_C) != 0

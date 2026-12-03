@@ -2,8 +2,6 @@
 
 use super::Mirroring;
 
-// ── Mapper trait ──
-
 pub trait Mapper {
     fn read_prg(&self, addr: u16) -> u8;
     fn read_chr(&self, addr: u16) -> u8;
@@ -68,7 +66,6 @@ pub trait Mapper {
         Some(())
     }
 
-    // ── Extended audio (VRC6, MMC5, FME-7, etc.) ──
     /// Write to the mapper's extended audio registers ($5xxx or specific address ranges).
     fn write_audio_register(&mut self, _addr: u16, _data: u8) {}
     /// Whether this mapper has extended audio hardware.

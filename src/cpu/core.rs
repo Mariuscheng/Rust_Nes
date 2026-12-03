@@ -86,7 +86,6 @@ impl CPU {
 
         let mut extra_cycles: u8 = 0;
         match opcode.op {
-            // ── Flag set/clear (void) ──
             Instruction::SEI => dispatch_void!(self, bus, opcode, current_pc, op_sei),
             Instruction::SEC => dispatch_void!(self, bus, opcode, current_pc, op_sec),
             Instruction::CLC => dispatch_void!(self, bus, opcode, current_pc, op_clc),
@@ -95,7 +94,6 @@ impl CPU {
             Instruction::CLV => dispatch_void!(self, bus, opcode, current_pc, op_clv),
             Instruction::SED => dispatch_void!(self, bus, opcode, current_pc, op_sed),
 
-            // ── Register transfer (void) ──
             Instruction::TXS => dispatch_void!(self, bus, opcode, current_pc, op_txs),
             Instruction::TSX => dispatch_void!(self, bus, opcode, current_pc, op_tsx),
             Instruction::TAX => dispatch_void!(self, bus, opcode, current_pc, op_tax),
@@ -107,7 +105,6 @@ impl CPU {
             Instruction::DEX => dispatch_void!(self, bus, opcode, current_pc, op_dex),
             Instruction::DEY => dispatch_void!(self, bus, opcode, current_pc, op_dey),
 
-            // ── Load (extra) ──
             Instruction::LDX => {
                 dispatch_extra!(self, bus, opcode, current_pc, op_ldx, extra_cycles)
             }
@@ -118,12 +115,10 @@ impl CPU {
                 dispatch_extra!(self, bus, opcode, current_pc, op_ldy, extra_cycles)
             }
 
-            // ── Store (void) ──
             Instruction::STA => dispatch_void!(self, bus, opcode, current_pc, op_sta),
             Instruction::STX => dispatch_void!(self, bus, opcode, current_pc, op_stx),
             Instruction::STY => dispatch_void!(self, bus, opcode, current_pc, op_sty),
 
-            // ── ALU (extra) ──
             Instruction::ORA => {
                 dispatch_extra!(self, bus, opcode, current_pc, op_ora, extra_cycles)
             }
@@ -140,7 +135,6 @@ impl CPU {
                 dispatch_extra!(self, bus, opcode, current_pc, op_sbc, extra_cycles)
             }
 
-            // ── Compare (extra) ──
             Instruction::CMP => {
                 dispatch_extra!(self, bus, opcode, current_pc, op_cmp, extra_cycles)
             }
@@ -151,7 +145,6 @@ impl CPU {
                 dispatch_extra!(self, bus, opcode, current_pc, op_cpy, extra_cycles)
             }
 
-            // ── Shift/Rotate (extra) ──
             Instruction::ASL => {
                 dispatch_extra!(self, bus, opcode, current_pc, op_asl, extra_cycles)
             }
@@ -165,7 +158,6 @@ impl CPU {
                 dispatch_extra!(self, bus, opcode, current_pc, op_ror, extra_cycles)
             }
 
-            // ── Memory ops (extra) ──
             Instruction::BIT => {
                 dispatch_extra!(self, bus, opcode, current_pc, op_bit, extra_cycles)
             }
@@ -176,20 +168,17 @@ impl CPU {
                 dispatch_extra!(self, bus, opcode, current_pc, op_inc, extra_cycles)
             }
 
-            // ── Stack (void) ──
             Instruction::PHA => dispatch_void!(self, bus, opcode, current_pc, op_pha),
             Instruction::PLA => dispatch_void!(self, bus, opcode, current_pc, op_pla),
             Instruction::PHP => dispatch_void!(self, bus, opcode, current_pc, op_php),
             Instruction::PLP => dispatch_void!(self, bus, opcode, current_pc, op_plp),
 
-            // ── Jump/Subroutine/Interrupt (void) ──
             Instruction::JSR => dispatch_void!(self, bus, opcode, current_pc, op_jsr),
             Instruction::RTS => dispatch_void!(self, bus, opcode, current_pc, op_rts),
             Instruction::JMP => dispatch_void!(self, bus, opcode, current_pc, op_jmp),
             Instruction::BRK => dispatch_void!(self, bus, opcode, current_pc, op_brk),
             Instruction::RTI => dispatch_void!(self, bus, opcode, current_pc, op_rti),
 
-            // ── Branch (extra) ──
             Instruction::BPL => {
                 dispatch_extra!(self, bus, opcode, current_pc, op_bpl, extra_cycles)
             }
@@ -215,12 +204,10 @@ impl CPU {
                 dispatch_extra!(self, bus, opcode, current_pc, op_bne, extra_cycles)
             }
 
-            // ── NOP (void) ──
             Instruction::NOP => {
                 dispatch_extra!(self, bus, opcode, current_pc, op_nop, extra_cycles)
             }
 
-            // ── Unofficial opcodes ──
             Instruction::SLO => {
                 dispatch_extra!(self, bus, opcode, current_pc, op_slo, extra_cycles)
             }
@@ -258,7 +245,6 @@ impl CPU {
             Instruction::TAS => dispatch_void!(self, bus, opcode, current_pc, op_tas),
         }
 
-        // ── Calculate total cycles ──
         let base_cycles = opcode.cycles as u16;
         let mut total_cycles: u16 = base_cycles + extra_cycles as u16;
 

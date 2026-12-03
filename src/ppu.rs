@@ -11,7 +11,6 @@ pub mod sprite;
 use self::registers::{PpuControl, PpuStatus};
 use crate::rom::Mirroring;
 
-// ── NES 64-color palette ──
 pub const NES_PALETTE: [u32; 64] = [
     0x757575, 0x271B8F, 0x0000AB, 0x47009F, 0x8F0077, 0xAB0013, 0xA70000, 0x7F0B00, 0x432F00,
     0x004700, 0x005100, 0x00393B, 0x004058, 0x000000, 0x000000, 0x000000, 0xBCBCBC, 0x0073EF,
@@ -26,7 +25,6 @@ pub const NES_PALETTE: [u32; 64] = [
 pub(crate) const NT_BASE: [u16; 4] = [0x2000, 0x2400, 0x2800, 0x2C00];
 
 pub struct PPU {
-    // ── Core Registers ──
     pub v: u16,
     pub t: u16,
     pub x: u8,
@@ -90,10 +88,8 @@ pub struct PPU {
     pub row_x: [u8; 40],
     pub(super) vram_increment: u8,
 
-    // ── Frame Buffer (boxed to avoid stack overflow) ──
     pub frame_buffer: Box<[u32]>,
 
-    // ── Background Rendering State ──
     pub(super) bg_shift_lo: u16,
     pub(super) bg_shift_hi: u16,
     pub(super) bg_attr_lo: u16,
@@ -104,7 +100,6 @@ pub struct PPU {
     pub(super) bg_high_byte: u8,
     pub(super) rendering_enabled: bool,
 
-    // ── Sprite Rendering State ──
     pub(super) sec_oam: [u8; 32],
     pub(super) sprite_count_next: u8,
     pub(super) sprite_zero_next: bool,
@@ -117,7 +112,6 @@ pub struct PPU {
     pub(super) spr_active: [bool; 8],
     pub(super) sprite_count_render: u8,
 
-    // ── OAM Evaluation State Machine ──
     /// OAM byte address the evaluator is about to read. It is a `u16` so the
     /// scan can run off the end of OAM: hardware stops at the last sprite and
     /// never wraps (blargg `2.Details` test 9).
@@ -338,8 +332,6 @@ impl PPU {
         self.drive_a12(level);
     }
 
-    // ── PPU Register I/O ──
-
     pub fn cpu_write(&mut self, reg_idx: u16, data: u8) {
         // Writing to any PPU register sets the entire decay register to the value written
         self.refresh_decay_bits(0xFF, data);
@@ -544,8 +536,6 @@ impl PPU {
     pub fn read_palette_entry(&self, offset: usize) -> u8 {
         self.palette[offset % 32]
     }
-
-    // ── Color processing ──
 
     pub(super) fn apply_color_emphasis(&self, color: u32) -> u32 {
         let emphasis = (self.mask >> 5) & 0x07;

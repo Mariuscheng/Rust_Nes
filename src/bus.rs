@@ -166,9 +166,7 @@ impl MainBus {
         }
     }
 
-    // ══════════════════════════════════════════════
     // PPU accessors
-    // ══════════════════════════════════════════════
 
     /// Return the PPU frame counter.
     pub fn ppu_frame(&self) -> u64 {
@@ -191,9 +189,7 @@ impl MainBus {
         buf.copy_from_slice(&self.ppu.frame_buffer);
     }
 
-    // ══════════════════════════════════════════════
     // APU accessors
-    // ══════════════════════════════════════════════
 
     /// Step the APU one cycle and handle a pending DMC sample request.
     ///
@@ -263,9 +259,7 @@ impl MainBus {
         self.apu.drain_audio_buffer()
     }
 
-    // ══════════════════════════════════════════════
     // OAM DMA ($4014)
-    // ══════════════════════════════════════════════
 
     /// Take the pending $4014 OAM DMA request (page number), if any.
     pub fn take_dma_request(&mut self) -> Option<u8> {
@@ -300,18 +294,14 @@ impl MainBus {
         513 + extra
     }
 
-    // ══════════════════════════════════════════════
     // Joypad accessors
-    // ══════════════════════════════════════════════
 
     /// Borrow joypad 1 mutably (for setting button state).
     pub fn joypad1_mut(&mut self) -> &mut Joypad {
         &mut self.joypad1
     }
 
-    // ══════════════════════════════════════════════
     // Mapper / CHR helpers
-    // ══════════════════════════════════════════════
 
     /// Copy the mapper's CHR data into the PPU's pattern memory.
     ///
@@ -342,9 +332,7 @@ impl MainBus {
         self.ppu.mapper_irq || self.apu.frame_interrupt || self.apu.dmc_interrupt
     }
 
-    // ══════════════════════════════════════════════
     // Save/Load state
-    // ══════════════════════════════════════════════
 
     pub fn ram_data(&self) -> &[u8; 2048] {
         self.ram.raw_data()

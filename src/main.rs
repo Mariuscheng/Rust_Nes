@@ -22,7 +22,6 @@ mod ram;
 mod rom;
 mod state;
 
-// ── Local-only test modules (live in `testing/`, which is not published) ──
 #[cfg(test)]
 #[cfg(feature = "local_harness")]
 #[path = "../testing/mod.rs"]
@@ -68,13 +67,11 @@ fn main() {
         raise_timer_resolution();
     }
 
-    // ── 1. Load ROM via Cartridge (black box input) ──
     let cart = match Cartridge::from_file(&rom_path) {
         Ok(cart) => cart,
         Err(err) => fail(format_args!("failed to load ROM '{rom_path}': {err}")),
     };
 
-    // ── 2. Build pure-hardware NES console ──
     let mut console = NesConsole::from_cartridge(cart);
 
     if headless {
@@ -149,11 +146,9 @@ fn run_with_window(console: &mut NesConsole) {
         // Run until the next frame completes.
         console.step_frame();
 
-        // ── Audio ──
         let samples = console.drain_audio_samples();
         audio_out.append(samples);
 
-        // ── Render ──
         console.read_frame_buffer(&mut frame_buf);
         for y in 0..WIN_H {
             let src_row = &frame_buf[(y / SCALE) * 256..(y / SCALE) * 256 + 256];
@@ -166,7 +161,6 @@ fn run_with_window(console: &mut NesConsole) {
             break;
         }
 
-        // ── Save state hotkeys ──
         if window.is_key_down(Key::F5) {
             console.save_state("savestate.dat");
         }
@@ -189,7 +183,6 @@ fn run_with_window(console: &mut NesConsole) {
             last_battery_save = Instant::now();
         }
 
-        // ── Pace the next frame ──
         // Audio is the clock. The correction is far below one frame (±40 µs),
         // so drift between the emulator's nominal 44100 Hz and the device's
         // real rate is absorbed without changing game speed.
