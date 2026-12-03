@@ -87,10 +87,11 @@ src/
 └── joypad.rs         # NES 手柄（strobe latch + 序列讀出）
 ```
 
-本機測試 harness 與設計筆記**不包含在 repo 內**（`testing/` 在 `.gitignore` 裡，只存在
-本機）；`docs/` 只發布 [`docs/architecture.md`](docs/architecture.md) 這份架構與寫作
-慣例指南，其餘研究筆記留在本機。上面 `src/` 的清單就是本 repo 的全部程式碼。本機的
-`scripts/`（`verify.ps1` 驗證腳本）與 `tools/`（opcode 覆蓋檢查）同樣不上傳。
+本機測試 harness 與驗證腳本**不包含在 repo 內**（`testing/`、`scripts/`、`tools/` 在
+`.gitignore` 裡，只存在本機）；`docs/` 則保留 [`docs/README.md`](docs/README.md)、
+[`docs/architecture.md`](docs/architecture.md)、[`docs/hardware-timing.md`](docs/hardware-timing.md)、
+[`docs/chr-banking.md`](docs/chr-banking.md) 與 [`docs/test-rom-coverage.md`](docs/test-rom-coverage.md)
+共五份核心規格文件，上面 `src/` 的清單就是本 repo 的全部程式碼。
 
 ## 🧪 執行測試
 
@@ -202,7 +203,7 @@ CHR 同步的取捨：mapper 寫入後立即同步到 PPU 的 8 KiB CHR 副本�
 - 沒有 vsync：minifb 0.24 不提供，畫面由 DWM 以螢幕更新率合成。NES 是 60.0988 Hz、60 Hz 螢幕是 60.000 Hz，所以每約 10 秒會有一格被重複顯示（所有以音訊為時鐘、未做動態取樣率補償的模擬器都一樣）；拖動視窗時主迴圈被 Windows 的 modal message loop 擋住，音訊會短暫斷掉，放開後節奏會自動補回。
 - 只支援 NTSC；`pal_apu_tests`、`nes15-PAL` 這類 PAL 時序的 ROM 不適用。
 - 測試程式碼全部放在本機 `testing/`（不發布），clone 下來 `cargo test` 會是 0 tests。
-- `docs/` 只發布架構指南，其餘設計筆記與除錯腳本留在本機。
+- 除錯腳本與驗證腳本（`tools/`、`scripts/`）留在本機；`docs/` 收錄核心架構與硬體時序規格文件。
 
 ## 📝 License
 

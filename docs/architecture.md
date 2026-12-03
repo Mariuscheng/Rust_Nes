@@ -23,6 +23,9 @@
 `cartridge.rs` 是唯一的「卡匣邊界」：`NesConsole` 只拿到 `Cartridge`，不直接讀
 `.nes` 檔；mapper 的差異全部收在 `rom/` 裡。
 
+時間單位（frame / scanline / dot、reset 長度）的定義集中在
+[`hardware-timing.md`](hardware-timing.md) §0。
+
 ## 2. 執行模型
 
 ### 2.1 一個 CPU 指令的生命週期
@@ -78,7 +81,8 @@ clock。`MainBus` 每個 CPU cycle 把累積的上升緣交給 `Mapper::tick_map
   這樣 `$2002` 讀取可以取消「同一個 CPU cycle 內」的邊緣，但取消不了已 latch 的。
 - **IRQ 是準位觸發**：bus 保存 tick 前的 IRQ 線狀態（`irq_before_tick`），CPU 用
   `poll_delay` 決定要取樣哪一個 cycle；`poll_iflag` 保存「poll 當下看到的 I 旗標」，
-  所以 CLI/SEI 會延遲一個指令，PLP/RTI/BRK 不會。
+  所以 CLI/SEI/PLP 會延遲一個指令（PLP 在取樣當下的 cycle 才將拉出的 P 寫入暫存器），
+  RTI/BRK 則提前更新 `poll_iflag` 而不會延遲。
 - **BRK 自己 poll NMI**（`cpu/ops/branch_jump.rs`），並在 cycle 5 決定是否被 NMI
   hijack；IRQ 進入序列在 push status 後做同樣的取樣（`cpu/interrupt.rs`），讓
   NMI 可以在前 4 個 cycle 搶走 vector。
@@ -190,6 +194,19 @@ NES 的 frame 不是 60 Hz：89342 PPU dots ÷ 3 = 29780.67 CPU cycles，在 1.7
 3. mapper payload 沒有自己的版本號，動它就等於動外層格式。
 4. 新欄位若只寫不讀，`save_load_save_is_byte_identical` 會立刻失敗。
 
+### 2.8 已定案的架構取捨（請勿推翻）
+
+以下四個核心邊界已定案，**不要**為了「更通用」或「重寫」而推翻。完整推理（當時的選項、
+否決了什麼、代價）見 [`design-decisions.md`](design-decisions.md)；硬體層面的禁區見
+[`hardware-timing.md`](hardware-timing.md) §7。
+
+- **instruction-stepped CPU + `schedule_table`**（ADR-001）：不要改成 micro-op 狀態機或
+  record-and-replay。
+- **`MapperVariant` enum 靜態分派**（ADR-002）：不要改回 `Box<dyn Mapper>`。
+- **單一持有者匯流排，無 `RefCell`**（ADR-003）：不要引入共享可變狀態。
+- **CHR refresh-on-write + dirty mask**（ADR-004）：不要改成 PPU 直接 fetch-through-mapper
+  （機制與量測見 [`chr-banking.md`](chr-banking.md)）。
+
 ## 3. Rust 寫作慣例
 
 ### 3.1 模組與可見性
@@ -200,10 +217,11 @@ NES 的 frame 不是 60 Hz：89342 PPU dots ÷ 3 = 29780.67 CPU cycles，在 1.7
   `pub(super)`。
 - 測試預設放 `testing/`：`src/main.rs` 用
   `#[cfg(all(test, feature = "local_harness"))] #[path = "../testing/mod.rs"] mod tests;`
-  掛入 frame / interrupt-poll / schedule 測試；`src/nes.rs` 另外用 `#[path]` 掛
-  `rom_tests.rs`，因為 ROM 回歸需要直接讀 `NesConsole` 的私有 bus 狀態（`$6000`
-  PRG RAM、PPU OAM）。這樣產品 API 不需要任何測試專用 accessor。各模組再用同樣的
-  `#[path]` 掛自己的 `*_tests.rs`，因此仍能存取私有欄位。
+  掛入 `battery_tests`、`frame_tests`、`interrupt_poll_tests`、`mirroring_tests`、
+  `schedule_tests`、`state_tests`；`src/nes.rs` 另外用 `#[path]` 掛
+  `rom_tests.rs` 與 `reset_tests.rs`，讓測試可直接讀 `NesConsole` 的私有 bus 狀態
+  （`$6000` PRG RAM、PPU OAM），而產品 API 不需暴露任何測試專用 accessor。其餘模組再用
+  同樣的 `#[path]` 掛自己的 `*_tests.rs`，因此仍能存取私有欄位。
 - `src/` 不含測試：存檔 round-trip、格式 pin、九個 mapper 的測試也都在 `testing/`。
   CI 的 checkout 沒有這個目錄，所以 CI 只驗編譯與 lint，行為驗證只能在本機跑。
 - 平台 I/O 只允許出現在 `main.rs` 與 `audio.rs`；`nes.rs` 以下不碰視窗、鍵盤、
@@ -221,15 +239,7 @@ NES 的 frame 不是 60 Hz：89342 PPU dots ÷ 3 = 29780.67 CPU cycles，在 1.7
 - 時序推進叫 `step`/`tick`；匯流排存取叫 `read`/`write`；「取走並清除」叫
   `take_*`。同一個動詞在不同模組代表同一種語意。
 
-### 3.3 註解與文件
-
-- 註解寫 **為什麼** 與硬體依據，不重述程式碼。
-- 每個檔案開頭用 `//!` 說明模組責任；不要用 `// src/xxx.rs` 這種檔名註解。
-- 不明顯的常數要說明來源（例如 `29831` 是 NTSC frame counter 的 CPU cycle 數）。
-- 暫時性除錯輸出不要進 commit；`println!`/`eprintln!` 只用於產品輸出
-  （ROM 載入資訊、headless 摘要）或本機 harness。
-
-### 3.4 狀態與常數
+### 3.3 狀態與常數
 
 - 硬體常數集中在 `constants.rs` 與 `apu/constants.rs`，不要在函式內散落 magic
   number；只在一處使用的小常數可以留在附近，但要給名字。
@@ -238,24 +248,17 @@ NES 的 frame 不是 60 Hz：89342 PPU dots ÷ 3 = 29780.67 CPU cycles，在 1.7
 - 可變狀態盡量縮小作用域：能用區域變數就不要變成欄位；欄位只在「跨 cycle 或跨
   模組需要」時才存在。
 
-### 3.5 錯誤處理
+### 3.4 錯誤處理
 
 - 檔案/ROM I/O 用 `Result`；`main.rs` 負責把錯誤轉成清楚的 panic 訊息。
 - CPU/PPU/APU 熱路徑不 panic；未實作的硬體行為用 no-op 並在文件標註。
 - `debug_assert!` 只放不變量（cycle 預算、索引範圍），不要放使用者輸入檢查。
 
-### 3.6 格式化與 lint
+### 3.5 規範的唯一來源
 
-- 提交前跑 `cargo fmt`。
-- 目標是 `cargo clippy --all-targets -- -D warnings` 與 `cargo build --release`
-  零 warning。
-- 不要用 `#[allow(dead_code)]` 蓋掉沒人用的程式碼；真的沒用就刪掉（`tools/verify_opcodes.py`
-  會檢查 CPU 目錄）。
-
-### 3.7 Commit
-
-- 英文、祈使句、說明「為什麼」而不是「改了什麼」。
-- 一次 commit 一個主題；修正時序的 commit 要附上測項名稱與前後對照。
+註解政策、lint 規則、例外形式（`#[expect(lint, reason)]`）與 commit 規範的可執行版本
+全部在 [`AGENTS.md`](../AGENTS.md)；本節只保留「怎麼寫這個 codebase」的結構性慣例。
+新增或放寬規則都是契約變更，不要只改文件。
 
 ## 4. 常見修改流程
 
@@ -284,41 +287,27 @@ NES 的 frame 不是 60 Hz：89342 PPU dots ÷ 3 = 29780.67 CPU cycles，在 1.7
 
 ### 修 APU timing
 
-- `apu/mod.rs` 管 frame counter 與混音；各聲道在 `pulse.rs`、`triangle.rs`、
+- `apu.rs` 管 frame counter 與混音；各聲道在 `pulse.rs`、`triangle.rs`、
   `noise.rs`、`dmc.rs`。
 - DMC 的 sample fetch 由 `MainBus::clock_apu` 提供，4-cycle stall 由 `CPU::step`
   支付；改動時要同時看 `apu_test` 的 DMC 子測項。
 
 ## 5. 測試策略
 
-| 層級 | 位置 | 說明 |
-|------|------|------|
-| 單元測試 | `testing/<module>_tests.rs` | 測私有邏輯：decoder、mapper、APU tick、中斷 poll、schedule table。 |
-| 存檔 | `testing/state_tests.rs` | round-trip、格式 pin、九個 mapper 的對稱性。 |
-| ROM 回歸 | `testing/rom_tests.rs` | 每個 blargg 子測項一個 `#[test]`，assert pass/status；路徑一律指向 `nes-test-roms-master/`，**缺檔視為失敗**（早期的「找不到就跳過」讓 15 個測試空跑了好幾個月）。 |
-| 畫面回歸 | `testing/frame_tests.rs` | 對 `golden_frames.txt` 比 FNV-1a hash，抓渲染回歸。 |
+四層：單元與契約測試（`testing/*_tests.rs`，含存檔 round-trip、格式 pin、mapper 對稱性）、
+ROM 回歸（`testing/rom_tests.rs`，缺檔視為失敗）、畫面回歸（`testing/frame_tests.rs` 的
+golden hash），以及只驗編譯與 lint 的 CI。
 
 ```bash
-cargo test --release --features local_harness                    # 55 個測試（全部在本機 harness）
-cargo test --release --features local_harness -- --ignored      # 63 個測試，實際開機 134 片 ROM
+pwsh -File scripts/verify.ps1        # fmt + clippy + policy + 55 個測試
+pwsh -File scripts/verify.ps1 -Full  # 再加上 63 個 ROM 回歸與 golden frames
 ```
 
-修 bug 的順序永遠是：**先讓測試失敗 → 最小修正 → 全 suite + golden 綠**。`testing/`
-是本機私有（不發布），所以 clone 下來的 repo `cargo test` 會是 0 tests——CI 只驗
-編譯與 lint，不含任何行為測試。
+修 bug 的順序永遠是「先讓測試失敗 → 最小修正 → 全 suite + golden 綠」。`testing/` 不上傳，
+clone 下來 `cargo test` 是 0 tests；覆蓋現況與剩餘缺口見
+[`test-rom-coverage.md`](test-rom-coverage.md)，CI 為什麼沒有行為測試見
+[`design-decisions.md`](design-decisions.md#adr-006-測試-harness-不上傳ci-只驗-lint)。
 
 ## 6. 名詞與時間單位
 
-- 1 CPU cycle = 3 PPU dots；1 frame = 89342 PPU dots（odd frame 少 1 dot）。
-- 1 scanline = 341 dots；visible 240 lines + post-render 1 + vblank 20 + pre-render 1。
-- Frame counter（4-step）：約 29830–29832 CPU cycles，依寫入 `$4017` 的奇偶 cycle 而異。
-- Power-up 時 frame counter 先預跑 9 個 cycle，等效於第一個 instruction 前 9–12 個
-  cycle 寫入 `$4017`=`$00`（`APU::power_on`，blargg `09.reset_timing`）。
-- Reset 時 frame counter 重播最後一次寫入 `$4017` 的值，同樣預跑 9 個 cycle；
-  `apu_reset/4017_timing` 量到的延遲是 9（該測試接受 6–12）。
-- CPU reset 固定 7 個 cycle（2 dummy read + 3 stack read + 2 vector read），
-  `cpu_reset/registers` 檢查 S 減 3、I 設起、堆疊內容不變。
-- 寫入 `$4017` 後第一個序列的 half-frame clock 落在 14915/29831/37283（`+2` shift）。
-  同一個 cycle 的 `$4015` 讀取要看 clock 前的長度計數；同一個 cycle 的長度 reload
-  在計數器非 0 時要被忽略（`length_before_clock`，blargg `10`/`11`）。
-- DMC bit rate 表在 `apu/constants.rs`；sample fetch stall 固定 4 cycles。
+已移至 [`hardware-timing.md`](hardware-timing.md) §0（時間單位是硬體事實，與禁區放在一起）。

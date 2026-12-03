@@ -26,9 +26,5 @@ savestate.dat
 /scripts/
 /tools/
 
-# Design notes are local; the architecture guide is published.
-/docs/*
-!/docs/architecture.md
-
 # Downloaded test ROM collections
 /nes-test-roms-master/

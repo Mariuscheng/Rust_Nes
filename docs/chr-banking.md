@@ -16,8 +16,7 @@
 
 - 開發初期只在開機時 `Cartridge::init_chr_ram()` 抄一次 → 遊戲中途換 bank 後
   畫面會拿舊圖形（Kirby 的標題／狀態列會缺圖、錯圖）。
-- N64 之前的 mapper（NROM/CNROM）CHR 是靜態的，所以這個缺陷只在 MMC3 之後的卡匣
-  才看得到。
+- MMC3 之前的 mapper（如 NROM / 早期靜態測試 ROM）不會在掃描線中途切換 CHR，所以這個缺陷只在 MMC3 之後的卡匣才看得到。
 
 ## 2. 曾評估：fetch-through-mapper（否決）
 
@@ -25,8 +24,8 @@
 實作後 **Mario 標題畫面的 logo 消失**，而 `chr_ram` 內容在兩條路徑下逐 byte 相同，
 原因沒找到（懷疑是 borrow 期間的時序或 `has_chr_ram` 分支差異）。
 
-在「原因不明」的情況下不採用：一個會讓既有 golden 退化的架構，比多一次 memcpy 更貴。
-（記錄在 `docs/timing-refactor-step1.md` 的實驗段落。）
+在「原因不明」的情況下不採用：一個會讓既有 golden 退化的架構，比多一次 memcpy 更貴
+（此取捨已列為定案，見 `docs/architecture.md`）。
 
 ## 3. 採用：refresh-on-write
 
@@ -89,8 +88,7 @@ Kirby 的 2.75 ms 已經是「不含 CHR 同步」的水準（純 CPU/PPU/APU �
   證明 IRQ latch／enable 寫入不會觸發拷貝、選 register 不會、`$8001` 只重抄對應半張表。
 - 單元測試 `fme7::tests::chr_dirty_marks_only_the_bank_a_write_touches`：command 3 只標
   block 3，IRQ command 不標。
-- golden：`Kirby's_Adventure.nes` frames 300 / 900 在最佳化前後**完全相同**；
-  其餘 10 個既有檢查點也沒有位移。
+- golden：`testing/golden_frames.txt` 中的既有檢查點（`1942`、`1943`、`Mario`）在最佳化前後**完全相同**。
 - 目視：標題畫面、開場文字、遊戲中捲動與狀態列皆正確。
 
 ## 7. 已知缺口 / 未來工作
@@ -106,5 +104,5 @@ Kirby 的 2.75 ms 已經是「不含 CHR 同步」的水準（純 CPU/PPU/APU �
 
 ## 8. 相關文件
 
-- `docs/timing-refactor-step1.md` — per-access ticking 的整體重構進度
-- `docs/nmi-timing-design.md` — NMI 取樣與延遲的設計與實驗紀錄
+- `docs/architecture.md` — 整體架構、分層與已定案取捨
+- `docs/hardware-timing.md` — NMI / IRQ / DMA / MMC3 A12 的已驗證時序規格

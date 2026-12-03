@@ -1,22 +1,21 @@
 # 測試 ROM 覆蓋度盤點（`nes-test-roms-master/`）
 
-這份筆記回答一個問題：**在現有 harness 之外，資料夾裡還有什麼值得測？**
+這份文件是**審計記錄**，不是規格：它回答「現有 harness 之外還有什麼值得測、哪些失敗是真 bug」。
+現行狀態以 `pwsh -File scripts/verify.ps1 -Full` 的結果為準；§1–§6 保留當時的掃描數據與重現方式。
 
-結論先講：
+## TL;DR
 
-1. ~~現有 harness 有一半以上是假綠燈~~ **已修正**：這份盤點發現 23 個斷言型 ROM
-   測試裡只有 8 個真的跑，其餘 15 個因為路徑指向 repo 根目錄而印 `skipping` 後
-   回傳成功。現在路徑全部改指 `nes-test-roms-master/`、缺檔視為失敗，一次執行
-   實際開機 134 片 ROM、63 個測試全綠（約 33 秒）。
-2. 全資料夾 290 個 `.nes` 掃過一輪（`diag_sweep_dir`，reset API 完成後重掃，每片上限
-   1500 幀）：103 個 `$6000` 協定 PASS、4 個 FAIL（2 片 `sprdma` 的 DMA 仲裁 + 2 片
-   MMC3 revision A）、6 個 TIMEOUT（四片指令大全、`ppu_vbl_nmi` 大全、`oam_stress`，
-   需要 3000–9000 幀）、168 個不寫 `$6000`（只印螢幕或不輸出結果）、8 個 mapper
-   不支援、1 個標頭壞掉。需要 reset 的 8 片現在由 harness 自己按下 reset，已全部 PASS。
-3. 三塊「宣稱支援但時序不對」的部分：~~MMC3 IRQ~~（**已修正，15/18**，其餘 3 片是
-   互斥的 revision A）、~~sprite overflow~~（**已修正，5/5**）、**DMA 衝突（7 個）** 仍待處理。
-4. 「現在就會過、但沒進 harness」的套件已經全部接進去（§3.1 的套件現在都在
-   `cargo test -- --ignored` 裡跑）。
+| 面向 | 現況 |
+| --- | --- |
+| 掃描基線 | 290 個 `.nes`（每片上限 1500 幀）：103 PASS、4 FAIL、6 TIMEOUT、168 不寫 `$6000`、8 個 mapper 不支援、1 個標頭壞掉 |
+| Harness | 55 個單元/契約測試 + 63 個 ROM 回歸，全綠（`-Full`） |
+| 已修正 | 假綠燈 15 個（§1）、MMC3 IRQ 15/18（§4.1）、sprite overflow 5/5（§4.2）、reset 8 片（§5 P5）、`$4016` 共用 strobe／手把空暫存器回 1／DMC halt 時機（§4.3） |
+| 仍失敗 | DMA 衝突 7 片（需 sub-cycle DMA engine）、`ppu_read_buffer` 卡住（§4.4）、MMC3 rev A 3 片（與 rev B 互斥，不算 bug）、舊套件 `cpu.nes` Error 125 |
+| 下一步 | ① sub-cycle DMA 仲裁 ② `ppu_read_buffer` 根因 ③ MMC5 CHR bank / ExRAM / scanline IRQ ④ VRC6 CHR 解碼（PAL 與 paddle 視需求） |
+
+三句話版本：**能測的都接進 harness 了；剩下的失敗可歸成三個真缺口（DMA 仲裁、`$2007`
+read buffer、MMC5/VRC6 完整度），加上一批「只能人工判讀」的視覺測試。** 另外 8 片因
+mapper 不支援而被 `src/rom.rs` 的 panic 擋下——那是後續要改成 `Result` 的項目，不是測試缺口。
 
 ---
 
@@ -45,11 +44,7 @@
 和「測試通過」無法區分，回歸網因此一直是空的。
 
 **已修正**：所有路徑改走 `rom_path()`（指向 `nes-test-roms-master/`），缺檔直接 panic，
-每片 ROM 開機會印一行 `RAN|<path>|...` 供計數。現在一次 `--ignored` 執行是
-
-```
-test result: ok. 59 passed; 0 failed        # 127 行 RAN|，約 30 秒
-```
+每片 ROM 開機會印一行 `RAN|<path>|...` 供計數（可用 `--nocapture` 確認實際開機片數）。
 
 而且上表那些測試修完之後都會過（見 §3.1），所以這一步是純賺。
 
@@ -98,9 +93,7 @@ reset 仍未結束）/ `LOAD_ERR` / `PANIC`。
 
 ## 3. 全資料夾結果
 
-> 掃描產物：`_research/sweep_after_reset.txt`（最新）、`sweep_after_sprite.txt`、
-> `sweep_after_mmc3.txt`、`sweep_fast.txt`、`sweep_deep.txt`、`sweep_blank.txt`、
-> `sweep_summary.csv`。
+> 可透過 §2 的 `diag_sweep_dir` 重現全資料夾掃描結果。
 
 ### 3.1 現在就會過的套件（已全部接進 harness）
 
@@ -117,7 +110,7 @@ reset 仍未結束）/ `LOAD_ERR` / `PANIC`。
 | `cpu_dummy_reads` | 1 | **PASS** | 單位元組指令的 dummy read |
 | `apu_test` | 8 + suite | **全 PASS** | length/IRQ/DMC |
 | `apu_mixer` | 4 | **全 PASS** | 各聲道混音非線性（需長期跑，>1000 幀） |
-| `blargg_apu_2005.07.30` | 11 | **11 PASS**（`$F0`=1） | 目前 harness 只接 4 個 |
+| `blargg_apu_2005.07.30` | 11 | **11 PASS**（`$F0`=1） | **11 個已全數接入 harness**（07/09/10/11 各自獨立測試，其餘由 `blargg_apu_2005_singles_pass` 覆蓋） |
 | `ppu_vbl_nmi` | 10 + suite | **全 PASS** | VBL/NMI 逐 dot 時序 |
 | `vbl_nmi_timing` | 7 | **全 PASS** | 舊版 VBL/NMI 套件（畫面判讀） |
 | `blargg_ppu_tests_2005` | 5 | **全 PASS**（`$F0`=1） | palette RAM、power-up palette、sprite RAM、VRAM |
@@ -133,8 +126,8 @@ reset 仍未結束）/ `LOAD_ERR` / `PANIC`。
 | `blargg_nes_cpu_test5/official` | 1 | PASS | 官方指令 |
 | `ppu_vbl_nmi`（完整） | 1 | 10/10 PASS（9000 幀） | — |
 
-`cpu_timing_test6` 與 `blargg_nes_cpu_test5/cpu.nes` 需要按 A/B 才會測非官方指令；
-`cpu.nes` 會停在 `06-abs_xy Error 125`，和 README 的「非官方暫時不支援」一致。
+`cpu_timing_test6` 與 `blargg_nes_cpu_test5/cpu.nes` 需要按 A/B 才會測非官方指令
+（現行 harness 未模擬按鍵）；`cpu.nes` 曾停在 `06-abs_xy Error 125`（CPU 現已支援官方與非官方指令，且 `instr_test-v5/all_instrs.nes` 全過）。
 
 ### 3.2 現在會失敗的套件（真 bug）
 
@@ -146,7 +139,7 @@ reset 仍未結束）/ `LOAD_ERR` / `PANIC`。
 | `sprdma_and_dmc_dma` | 2 | **2/2 FAIL** | OAM/DMC DMA 仲裁還不到 sub-cycle 精確 |
 | `dmc_dma_during_read4` | 5 | 2 PASS、1 自檢 Failed、2 資訊性 CRC 不符 | DMC DMA 的請求相位與硬體差幾 cycle |
 | `ppu_read_buffer` | 1 | 卡住、不回報 | 待查（`$2007` read buffer） |
-| `blargg_nes_cpu_test5/cpu.nes` | 1 | FAIL（Error 125） | 非官方指令（已知限制） |
+| `blargg_nes_cpu_test5/cpu.nes` | 1 | FAIL（Error 125） | 舊版套件 `06-abs_xy` 未對齊（現行 `instr_test-v5` 全過） |
 
 剩下的失敗訊息很明確：
 
@@ -199,7 +192,7 @@ mmc3_test/6-MMC6.nes            Failed #3  IRQ shouldn't occur when reloading af
    更新（BG pattern = `$2000` bit 4、sprite pattern = bit 3、NT/attribute = 0），
    `$2006` 第二次寫入與 `$2007` 讀寫把 `v` 放上匯流排，而且 `$2007` 的 +1/+32
    增量本身也會改變 A12（`3.A12_clocking` 第 5/6 項就是測這個）。
-2. **三次 M2 cycle 的低通濾波**：A12 必須連續 low 9 個 dot 才接受上升緣。這讓
+2. **三次 M2 cycle 的低通濾波**（`A12_FILTER_DOTS = 10`）：A12 必須持續低電平跨越門檻才接受上升緣。這讓
    「每條 scanline 八次 sprite pattern fetch」只算一次 clock，也讓 BG=$1000 時
    scanline 邊界那個 8-dot 間隙不算數（`4-scanline_timing` 第 12 項）。
    實測：$2000=$08 每 frame 241 次、$10 每次 line 兩次但只接受一次。
@@ -271,14 +264,14 @@ revision A 的 ROM（與 revision B 互斥）。Kirby's Adventure 每 frame 仍�
 ## 5. 建議順序
 
 1. **P0 — 修 harness 路徑** ✅ 完成：路徑全部改指 `nes-test-roms-master/`，缺檔 fail，
-   每片 ROM 印 `RAN|`。現在一次 `--ignored` 是 63 個測試 / 134 片 ROM / 約 33 秒。
+   每片 ROM 印 `RAN|`。
 2. **P1 — 接進 §3.1 的套件** ✅ 完成：`instr_test-v5`、`instr_test-v3`、
    `nes_instr_test`、`instr_misc`、`instr_timing`、`cpu_interrupts_v2`、
    `cpu_exec_space`、`cpu_dummy_writes`、`cpu_dummy_reads`、`apu_mixer`、
    `blargg_apu_2005`（11 個）、`vbl_nmi_timing`、`sprite_hit`、`blargg_ppu_tests`、
    `ppu_open_bus`、`oam_read`、`read_joy3`、`branch_timing_tests`、`cpu_timing_test6`
    全部進 harness，而且都過。
-3. **P2 — MMC3 IRQ** ✅ 完成：PPU 逐 dot 的 A12 + 9-dot 濾波 + revision B 的 counter，
+3. **P2 — MMC3 IRQ** ✅ 完成：PPU 逐 dot 的 A12 + 低通濾波 + revision B 的 counter，
    `mmc3_irq_tests`／`mmc3_test` 各 5/6 通過（3 片 revision A 由設計互斥），已接入
    harness。Kirby's Adventure 每 frame 一次 IRQ（scanline 174）。
 4. **P3 — Sprite overflow** ✅ 完成：改寫 `ppu/sprite.rs` 的評估器（2 dots/byte、
@@ -287,10 +280,9 @@ revision A 的 ROM（與 revision B 互斥）。Kirby's Adventure 每 frame 仍�
 5. **P4 — DMA 衝突**（部分完成）：修好 `$4016` 共用 strobe、手把空暫存器回 1、
    DMC DMA 在下一個讀取週期 halt 並重複讀取（見 §4.3）；`sprdma_and_dmc_dma` 與 3 片
    `dmc_dma_during_read4` 需要 sub-cycle DMA engine 才能對上硬體窗格。
-6. **P5 — 新能力**：~~reset~~ ✅ 完成（`NesConsole::reset`、CPU 7-cycle 序列、PPU/APU
+6. **P5 — 新能力 / 剩餘缺口**：~~reset~~ ✅ 完成（`NesConsole::reset`、CPU 7-cycle 序列、PPU/APU
    歸零、APU 重播 `$4017`、MMC1/MMC3 mapper reset、harness 的 `$81` 處理），8 片
-   `apu_reset`/`cpu_reset` 全過並接入 harness。剩下 MMC5 完整度 → 3 個；PAL / paddle
-   視需求。`ppu_read_buffer` 卡住的原因也還沒查（§4.4）。
+   `apu_reset`/`cpu_reset` 全過並接入 harness。剩餘真實缺口：MMC5 完整度（`$5120-$512B` CHR bank / ExRAM / scanline IRQ）、VRC6 `$D000-$EFFF` CHR 暫存器解碼精度、`ppu_read_buffer` 卡住原因、sub-cycle DMA 仲裁；PAL / paddle 視需求。
 
 ---
 
