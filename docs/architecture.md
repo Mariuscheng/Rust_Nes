@@ -251,7 +251,8 @@ NES 的 frame 不是 60 Hz：89342 PPU dots ÷ 3 = 29780.67 CPU cycles，在 1.7
 ### 3.4 錯誤處理
 
 - 檔案/ROM I/O 用 `Result`；不支援的 mapper id 也是 `Result`（`Cartridge::from_file`
-  回 `Err`），只有 `main.rs` 在啟動時把錯誤轉成清楚的 panic 訊息。ROM 是不可信輸入。
+  回 `Err`）。`main.rs` 在啟動時把錯誤印到 stderr 並以非零碼結束，不 panic——ROM 是
+  不可信輸入，壞路徑不是程式缺陷。
 - CPU/PPU/APU 熱路徑不 panic；未實作的硬體行為用 no-op 並在文件標註。
 - `debug_assert!` 只放不變量（cycle 預算、索引範圍），不要放使用者輸入檢查。
 

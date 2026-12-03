@@ -35,6 +35,16 @@ use minifb::{Key, Window, WindowOptions};
 use nes::NesConsole;
 use std::time::{Duration, Instant};
 
+/// Report a startup failure on stderr and exit non-zero.
+///
+/// A bad path, an unsupported mapper or a missing window are user-facing
+/// errors, not internal invariant violations: they should read like an error
+/// message, not like a panic.
+fn fail(message: std::fmt::Arguments<'_>) -> ! {
+    eprintln!("error: {message}");
+    std::process::exit(1);
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let rom_path = args
@@ -59,8 +69,10 @@ fn main() {
     }
 
     // ── 1. Load ROM via Cartridge (black box input) ──
-    let cart =
-        Cartridge::from_file(&rom_path).unwrap_or_else(|e| panic!("Failed to load ROM: {}", e));
+    let cart = match Cartridge::from_file(&rom_path) {
+        Ok(cart) => cart,
+        Err(err) => fail(format_args!("failed to load ROM '{rom_path}': {err}")),
+    };
 
     // ── 2. Build pure-hardware NES console ──
     let mut console = NesConsole::from_cartridge(cart);
@@ -110,13 +122,15 @@ fn run_with_window(console: &mut NesConsole) {
     const WIN_H: usize = 240 * SCALE;
     let mut scaled = vec![0u32; WIN_W * WIN_H];
 
-    let mut window = Window::new(
+    let mut window = match Window::new(
         "NES Emulator - Rust_Nes",
         WIN_W,
         WIN_H,
         WindowOptions::default(),
-    )
-    .unwrap_or_else(|e| panic!("{}", e));
+    ) {
+        Ok(window) => window,
+        Err(err) => fail(format_args!("cannot open a window: {err}")),
+    };
 
     let audio_out = AudioOut::new(44100);
     let mut last_battery_save = Instant::now();
