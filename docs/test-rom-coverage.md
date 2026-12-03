@@ -8,14 +8,14 @@
 | 面向 | 現況 |
 | --- | --- |
 | 掃描基線 | 290 個 `.nes`（每片上限 1500 幀）：103 PASS、4 FAIL、6 TIMEOUT、168 不寫 `$6000`、8 個 mapper 不支援、1 個標頭壞掉 |
-| Harness | 55 個單元/契約測試 + 63 個 ROM 回歸，全綠（`-Full`） |
+| Harness | 56 個單元/契約測試 + 63 個 ROM 回歸，全綠（`-Full`） |
 | 已修正 | 假綠燈 15 個（§1）、MMC3 IRQ 15/18（§4.1）、sprite overflow 5/5（§4.2）、reset 8 片（§5 P5）、`$4016` 共用 strobe／手把空暫存器回 1／DMC halt 時機（§4.3） |
 | 仍失敗 | DMA 衝突 7 片（需 sub-cycle DMA engine）、`ppu_read_buffer` 卡住（§4.4）、MMC3 rev A 3 片（與 rev B 互斥，不算 bug）、舊套件 `cpu.nes` Error 125 |
 | 下一步 | ① sub-cycle DMA 仲裁 ② `ppu_read_buffer` 根因 ③ MMC5 CHR bank / ExRAM / scanline IRQ ④ VRC6 CHR 解碼（PAL 與 paddle 視需求） |
 
 三句話版本：**能測的都接進 harness 了；剩下的失敗可歸成三個真缺口（DMA 仲裁、`$2007`
-read buffer、MMC5/VRC6 完整度），加上一批「只能人工判讀」的視覺測試。** 另外 8 片因
-mapper 不支援而被 `src/rom.rs` 的 panic 擋下——那是後續要改成 `Result` 的項目，不是測試缺口。
+read buffer、MMC5/VRC6 完整度），加上一批「只能人工判讀」的視覺測試。** 另外 8 片是
+mapper 不支援：`Cartridge::from_file` 回傳 `Result` 錯誤（sweep 記為 `LOAD_ERR`），不再中止程式。
 
 ---
 
@@ -170,7 +170,8 @@ mmc3_test/6-MMC6.nes            Failed #3  IRQ shouldn't occur when reloading af
   視覺測試，需要截圖/像素比對，沒有 pass/fail。
 - `oam_stress`：吃開機時 PPU/CPU 相位，參考模擬器（`test_roms.xml`）自己也是 fail。
 - `dmc_tests`（4）：自訂字型輸出，`$6000` 也沒有，只能人工看畫面。
-- mapper 11/22/28/34 的 8 個 ROM：`src/rom.rs:180` 直接 `panic!("不支援 Mapper")`。
+- mapper 11/22/28/34 的 8 個 ROM：`Cartridge::from_file` 回傳 `Result` 錯誤（`LOAD_ERR`），
+  不是 panic；要支援得先實作對應 mapper。
 
 > `test_roms.xml` 的 `testresult` 欄位是某個參考模擬器的結果，不是硬體真理
 > （例如它把 `oam_read` 記成 fail、MMC3 rev A/B 也記成 fail）。判斷「該不該修」要
@@ -297,5 +298,6 @@ cargo test --release --features local_harness diag_sweep_dir -- --ignored --noca
 $env:SWEEP_DIR='nes-test-roms-master'; $env:SWEEP_FILTER='apu_mixer'; $env:SWEEP_FRAMES='1500'
 ```
 
-`diag_sweep_dir` 用 `catch_unwind` 包住每個 ROM，mapper panic 只會記成 `PANIC`，
-不會中斷整輪；`NO_PROTOCOL` 那行會附上螢幕文字與零頁 `$F0`/`$F8`，方便人工判讀。
+`diag_sweep_dir` 用 `catch_unwind` 包住每個 ROM：載入失敗（含不支援的 mapper）記成
+`LOAD_ERR`，其他 panic 記成 `PANIC`，兩者都不會中斷整輪；`NO_PROTOCOL` 那行會附上
+螢幕文字與零頁 `$F0`/`$F8`，方便人工判讀。

@@ -101,8 +101,8 @@ repo 直接跑 `cargo test` 會是 0 tests（這是刻意設計：`src/` 不含�
 編譯與 lint）。要跑測試需要本機的 `testing/` 與該 feature：
 
 ```bash
-# 55 個測試（51 harness：interrupt poll、schedule table、battery save、reset、mirroring、
-# bus/PPU/APU/joypad/mapper、sprite 評估；4 公開 API：存檔與 mapper round-trip）
+# 56 個測試（interrupt poll、schedule table、battery save、reset、mirroring、
+# bus/PPU/APU/joypad/mapper、sprite 評估、存檔 round-trip、ROM 標頭錯誤）
 cargo test --release --features local_harness
 
 # ROM 回歸 + 畫面 golden（63 個測試，實際啟動 134 片 ROM，約 35 秒）

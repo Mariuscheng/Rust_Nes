@@ -250,7 +250,8 @@ NES 的 frame 不是 60 Hz：89342 PPU dots ÷ 3 = 29780.67 CPU cycles，在 1.7
 
 ### 3.4 錯誤處理
 
-- 檔案/ROM I/O 用 `Result`；`main.rs` 負責把錯誤轉成清楚的 panic 訊息。
+- 檔案/ROM I/O 用 `Result`；不支援的 mapper id 也是 `Result`（`Cartridge::from_file`
+  回 `Err`），只有 `main.rs` 在啟動時把錯誤轉成清楚的 panic 訊息。ROM 是不可信輸入。
 - CPU/PPU/APU 熱路徑不 panic；未實作的硬體行為用 no-op 並在文件標註。
 - `debug_assert!` 只放不變量（cycle 預算、索引範圍），不要放使用者輸入檢查。
 
@@ -299,7 +300,7 @@ ROM 回歸（`testing/rom_tests.rs`，缺檔視為失敗）、畫面回歸（`te
 golden hash），以及只驗編譯與 lint 的 CI。
 
 ```bash
-pwsh -File scripts/verify.ps1        # fmt + clippy + policy + 55 個測試
+pwsh -File scripts/verify.ps1        # fmt + clippy + policy + 56 個測試
 pwsh -File scripts/verify.ps1 -Full  # 再加上 63 個 ROM 回歸與 golden frames
 ```
 

@@ -130,8 +130,14 @@ impl Rom {
         Ok(rom_obj)
     }
 
-    pub fn get_mapper(self) -> MapperVariant {
-        match self.mapper_id {
+    /// Build the mapper for this ROM's iNES mapper id.
+    ///
+    /// Unsupported ids return `Err` so the platform layer can report a load
+    /// failure instead of aborting the process: a `.nes` file is untrusted
+    /// input, and "this emulator does not implement mapper 66" is a normal
+    /// error, not a bug.
+    pub fn get_mapper(self) -> Result<MapperVariant, String> {
+        let mapper = match self.mapper_id {
             0 => MapperVariant::Mapper0(mappers::Mapper0::new(
                 self.prg_rom,
                 self.chr_rom,
@@ -177,8 +183,14 @@ impl Rom {
                 self.has_chr_ram,
                 self.prg_ram_battery,
             )),
-            _ => panic!("不支援 Mapper {}", self.mapper_id),
-        }
+            _ => {
+                return Err(format!(
+                    "unsupported mapper {}: supported ids are 0, 1, 2, 3, 4, 5, 7, 24, 26, 69",
+                    self.mapper_id
+                ));
+            }
+        };
+        Ok(mapper)
     }
 
     pub fn has_chr_ram(&self) -> bool {

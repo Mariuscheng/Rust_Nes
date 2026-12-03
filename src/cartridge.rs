@@ -29,7 +29,7 @@ impl Cartridge {
         let mirroring = rom.screen_mirroring;
         let has_chr_ram = rom.has_chr_ram();
         let battery = rom.prg_ram_battery;
-        let mut mapper = rom.get_mapper();
+        let mut mapper = rom.get_mapper()?;
 
         let battery_path = battery.then(|| Path::new(path).with_extension("sav"));
         if let Some(sav) = &battery_path
