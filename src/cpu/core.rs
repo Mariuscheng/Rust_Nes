@@ -1,0 +1,279 @@
+use crate::bus::CpuBus;
+use crate::cpu::decoder::{Instruction, decode_opcode};
+use crate::cpu::ops;
+
+/// 派發無回傳值的 opcode handler（Flag set/clear、Register transfer、Stack、Jump 等）
+macro_rules! dispatch_void {
+    ($self:expr, $bus:expr, $opcode:expr, $pc:expr, $fn:ident) => {
+        ops::$fn($self, $bus, $opcode.mode, $pc)
+    };
+}
+
+/// 派發可能回傳額外 cycle（page cross penalty）的 opcode handler
+macro_rules! dispatch_extra {
+    ($self:expr, $bus:expr, $opcode:expr, $pc:expr, $fn:ident, $extra:expr) => {{
+        let c = ops::$fn($self, $bus, $opcode.mode, $pc);
+        if c > 0 {
+            $extra = $extra.wrapping_add(c);
+        }
+    }};
+}
+
+pub struct CPU {
+    pub a: u8,
+    pub x: u8,
+    pub y: u8,
+    pub pc: u16,
+    pub sp: u8,
+    pub p: u8,
+    /// I flag as visible to the interrupt poll at the end of the current
+    /// instruction. Initialised from the live flag at instruction start;
+    /// instructions that load status (PLP/RTI) or set I mid-sequence
+    /// (BRK/IRQ/NMI) update it, while CLI/SEI deliberately do not — their
+    /// write lands on the last cycle, so the poll still sees the old value
+    /// (that is the one-instruction IRQ delay after CLI).
+    pub poll_iflag: bool,
+    /// How many cycles before the last one the current instruction polls the
+    /// interrupt lines. 0 = last cycle (normal), 1 = taken branch without a
+    /// page cross, whose extra cycle is inserted after the poll point.
+    pub poll_delay: u8,
+    /// True when the current instruction performed its own NMI poll, so the
+    /// end-of-instruction dispatch must not poll again. BRK is the only such
+    /// instruction: it polls on cycle 5, before it commits to a vector, and an
+    /// edge that arrives on cycle 5 (after the poll) is serviced after the
+    /// *next* instruction, not after BRK finishes.
+    pub nmi_polled: bool,
+}
+
+impl CPU {
+    pub fn new() -> Self {
+        Self {
+            a: 0,
+            x: 0,
+            y: 0,
+            pc: 0,
+            // The reset sequence decrements S three times, so the value the
+            // first instruction sees is $FD on a cold boot.
+            sp: 0x00,
+            p: 0x24,
+            poll_iflag: true,
+            poll_delay: 0,
+            nmi_polled: false,
+        }
+    }
+
+    /// Execute one CPU instruction. Returns consumed CPU cycles.
+    /// The caller is responsible for PPU ticking and interrupt dispatch.
+    pub fn step(&mut self, bus: &mut impl CpuBus) -> u16 {
+        let current_pc = self.pc;
+        let start_cycles = bus.cpu_cycles();
+
+        bus.set_cpu_pc(current_pc);
+
+        let opcode_byte = bus.read(current_pc);
+        let opcode = decode_opcode(opcode_byte);
+
+        let next_pc = current_pc.wrapping_add(opcode.size as u16);
+        self.pc = next_pc;
+
+        // Reset per-instruction poll state. The I flag as sampled here is what
+        // the end-of-instruction poll sees; CLI/SEI deliberately leave it
+        // alone because their write lands on the last cycle.
+        self.poll_iflag = self.irq_disabled();
+        self.poll_delay = 0;
+        self.nmi_polled = false;
+
+        let mut extra_cycles: u8 = 0;
+        match opcode.op {
+            Instruction::SEI => dispatch_void!(self, bus, opcode, current_pc, op_sei),
+            Instruction::SEC => dispatch_void!(self, bus, opcode, current_pc, op_sec),
+            Instruction::CLC => dispatch_void!(self, bus, opcode, current_pc, op_clc),
+            Instruction::CLD => dispatch_void!(self, bus, opcode, current_pc, op_cld),
+            Instruction::CLI => dispatch_void!(self, bus, opcode, current_pc, op_cli),
+            Instruction::CLV => dispatch_void!(self, bus, opcode, current_pc, op_clv),
+            Instruction::SED => dispatch_void!(self, bus, opcode, current_pc, op_sed),
+
+            Instruction::TXS => dispatch_void!(self, bus, opcode, current_pc, op_txs),
+            Instruction::TSX => dispatch_void!(self, bus, opcode, current_pc, op_tsx),
+            Instruction::TAX => dispatch_void!(self, bus, opcode, current_pc, op_tax),
+            Instruction::TAY => dispatch_void!(self, bus, opcode, current_pc, op_tay),
+            Instruction::TXA => dispatch_void!(self, bus, opcode, current_pc, op_txa),
+            Instruction::TYA => dispatch_void!(self, bus, opcode, current_pc, op_tya),
+            Instruction::INX => dispatch_void!(self, bus, opcode, current_pc, op_inx),
+            Instruction::INY => dispatch_void!(self, bus, opcode, current_pc, op_iny),
+            Instruction::DEX => dispatch_void!(self, bus, opcode, current_pc, op_dex),
+            Instruction::DEY => dispatch_void!(self, bus, opcode, current_pc, op_dey),
+
+            Instruction::LDX => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_ldx, extra_cycles)
+            }
+            Instruction::LDA => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_lda, extra_cycles)
+            }
+            Instruction::LDY => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_ldy, extra_cycles)
+            }
+
+            Instruction::STA => dispatch_void!(self, bus, opcode, current_pc, op_sta),
+            Instruction::STX => dispatch_void!(self, bus, opcode, current_pc, op_stx),
+            Instruction::STY => dispatch_void!(self, bus, opcode, current_pc, op_sty),
+
+            Instruction::ORA => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_ora, extra_cycles)
+            }
+            Instruction::AND => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_and, extra_cycles)
+            }
+            Instruction::EOR => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_eor, extra_cycles)
+            }
+            Instruction::ADC => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_adc, extra_cycles)
+            }
+            Instruction::SBC => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_sbc, extra_cycles)
+            }
+
+            Instruction::CMP => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_cmp, extra_cycles)
+            }
+            Instruction::CPX => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_cpx, extra_cycles)
+            }
+            Instruction::CPY => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_cpy, extra_cycles)
+            }
+
+            Instruction::ASL => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_asl, extra_cycles)
+            }
+            Instruction::LSR => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_lsr, extra_cycles)
+            }
+            Instruction::ROL => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_rol, extra_cycles)
+            }
+            Instruction::ROR => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_ror, extra_cycles)
+            }
+
+            Instruction::BIT => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_bit, extra_cycles)
+            }
+            Instruction::DEC => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_dec, extra_cycles)
+            }
+            Instruction::INC => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_inc, extra_cycles)
+            }
+
+            Instruction::PHA => dispatch_void!(self, bus, opcode, current_pc, op_pha),
+            Instruction::PLA => dispatch_void!(self, bus, opcode, current_pc, op_pla),
+            Instruction::PHP => dispatch_void!(self, bus, opcode, current_pc, op_php),
+            Instruction::PLP => dispatch_void!(self, bus, opcode, current_pc, op_plp),
+
+            Instruction::JSR => dispatch_void!(self, bus, opcode, current_pc, op_jsr),
+            Instruction::RTS => dispatch_void!(self, bus, opcode, current_pc, op_rts),
+            Instruction::JMP => dispatch_void!(self, bus, opcode, current_pc, op_jmp),
+            Instruction::BRK => dispatch_void!(self, bus, opcode, current_pc, op_brk),
+            Instruction::RTI => dispatch_void!(self, bus, opcode, current_pc, op_rti),
+
+            Instruction::BPL => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_bpl, extra_cycles)
+            }
+            Instruction::BMI => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_bmi, extra_cycles)
+            }
+            Instruction::BVC => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_bvc, extra_cycles)
+            }
+            Instruction::BVS => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_bvs, extra_cycles)
+            }
+            Instruction::BCC => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_bcc, extra_cycles)
+            }
+            Instruction::BCS => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_bcs, extra_cycles)
+            }
+            Instruction::BEQ => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_beq, extra_cycles)
+            }
+            Instruction::BNE => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_bne, extra_cycles)
+            }
+
+            Instruction::NOP => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_nop, extra_cycles)
+            }
+
+            Instruction::SLO => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_slo, extra_cycles)
+            }
+            Instruction::RLA => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_rla, extra_cycles)
+            }
+            Instruction::SRE => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_sre, extra_cycles)
+            }
+            Instruction::RRA => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_rra, extra_cycles)
+            }
+            Instruction::SAX => dispatch_void!(self, bus, opcode, current_pc, op_sax),
+            Instruction::LAX => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_lax, extra_cycles)
+            }
+            Instruction::DCP => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_dcp, extra_cycles)
+            }
+            Instruction::ISC => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_isc, extra_cycles)
+            }
+            Instruction::ANC => dispatch_void!(self, bus, opcode, current_pc, op_anc),
+            Instruction::ALR => dispatch_void!(self, bus, opcode, current_pc, op_alr),
+            Instruction::ARR => dispatch_void!(self, bus, opcode, current_pc, op_arr),
+            Instruction::AXS => dispatch_void!(self, bus, opcode, current_pc, op_axs),
+            Instruction::KIL => dispatch_void!(self, bus, opcode, current_pc, op_kil),
+            Instruction::ANX => dispatch_void!(self, bus, opcode, current_pc, op_anx),
+            Instruction::LAS => {
+                dispatch_extra!(self, bus, opcode, current_pc, op_las, extra_cycles)
+            }
+            Instruction::SYA => dispatch_void!(self, bus, opcode, current_pc, op_sya),
+            Instruction::SXA => dispatch_void!(self, bus, opcode, current_pc, op_sxa),
+            Instruction::AHX => dispatch_void!(self, bus, opcode, current_pc, op_ahx),
+            Instruction::TAS => dispatch_void!(self, bus, opcode, current_pc, op_tas),
+        }
+
+        let base_cycles = opcode.cycles as u16;
+        let mut total_cycles: u16 = base_cycles + extra_cycles as u16;
+
+        // Bus accesses already advanced one cycle each while the handler ran;
+        // pad the remaining internal cycles.
+        let used = (bus.cpu_cycles() - start_cycles) as u16;
+        debug_assert!(
+            used <= total_cycles,
+            "opcode {:#04X} at {:#06X} used {} cycles but declares {}",
+            opcode_byte,
+            current_pc,
+            used,
+            total_cycles
+        );
+        for _ in used..total_cycles {
+            bus.tick();
+        }
+
+        // DMC DMA raised during the instruction (or while padding) stalls the
+        // CPU for 4 cycles; pay those now. Anything raised while paying them is
+        // picked up by the next instruction.
+        let stolen = bus.take_immediate_stolen_cycles();
+        if stolen > 0 {
+            total_cycles = total_cycles.saturating_add(stolen);
+            let used = (bus.cpu_cycles() - start_cycles) as u16;
+            for _ in used..total_cycles {
+                bus.tick();
+            }
+        }
+
+        total_cycles
+    }
+}
