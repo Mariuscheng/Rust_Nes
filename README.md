@@ -9,20 +9,20 @@
 *ROM 不隨此 repo 釋出；GIF 是模擬器自己的畫面輸出。*
 
 以 Rust 從零實作的 NES 模擬器：6502（256 個 opcode，含非官方指令）、cycle-accurate 的
-PPU/APU、9 種 mapper。`unsafe` 只出現在 `main.rs` 的兩個 Win32 FFI 呼叫；熱路徑沒有
+PPU/APU、9 種 mapper。`unsafe` 只出現在 `window.rs` 的兩個 Win32 FFI 呼叫；熱路徑沒有
 動態分派，也沒有 `Rc<RefCell<_>>`。
 
 **工程亮點**
 
 - **規則寫進編譯器，不寫進文件**：`unwrap`/`expect`/`todo`/無理由的 `#[allow]` 以 deny
   執行，例外只能寫 `#[expect(lint, reason)]`；`scripts/verify.ps1` 一條指令跑完 fmt、
-  clippy、政策掃描與 56 個測試。
-- **存檔格式是契約**：單一 codec、版本 byte、byte-identical 往返、fresh-console 續跑，
-  外加長度／雜湊 pin——改格式沒 bump 版本會直接紅（[ADR-005](docs/design-decisions.md)）。
-- **決策可追溯**：7 條 ADR 記錄當時的選項、否決了什麼、代價是什麼
-  （[`docs/design-decisions.md`](docs/design-decisions.md)）。
+  clippy、政策掃描與 61 個測試。
+- **存檔格式是契約**：單一 codec、版本 byte、截斷原子載入、byte-identical 往返、
+  fresh-console 續跑，外加長度／雜湊 pin——改格式沒 bump 版本會直接紅（[ADR-005](docs/core/design-decisions.md)）。
+- **決策可追溯**：10 條 ADR 記錄當時的選項、決定與理由、代價是什麼
+  （[`docs/core/design-decisions.md`](docs/core/design-decisions.md)）。
 - **相容性有數據**：63 個 ROM 回歸、290 片掃描盤點，失敗項附根因
-  （[`docs/test-rom-coverage.md`](docs/test-rom-coverage.md)）。
+  （[`docs/verification/test-rom-coverage.md`](docs/verification/test-rom-coverage.md)）。
 
 ## ✨ 功能特色
 
@@ -32,7 +32,7 @@ PPU/APU、9 種 mapper。`unsafe` 只出現在 `main.rs` 的兩個 Win32 FFI 呼
 - **即時音訊輸出** — 透過 rodio 以 44100Hz 即時播放，含高通濾波器與低延遲佇列控制
 - **穩定畫面節奏** — 以 NES 實際的 60.0988 Hz 更新，靠音訊佇列深度回饋微調 frame 週期（睡眠＋短暫 spin），不再用音訊阻塞限速；避免 frame 間隔在 2 ms 與 20 ms 之間跳動的卡頓
 - **輸入支援** — 完整 NES 手柄模擬（鍵盤映射）
-- **Save / Load State** — 即時存檔與讀檔（F5 存檔 / F7 讀檔）
+- **Save / Load State** — 即時存檔與讀檔（F5 存檔 / F7 讀檔，採邊緣偵測；支援純位元組序列化與截斷原子載入，壞檔不破壞目前狀態）
 - **Reset** — 硬體重置（F2）：CPU 走 7 個 cycle 的重置序列、PPU/APU 暫存器歸零，但工作 RAM、VRAM、調色盤、OAM 與磁碟/卡匣的 PRG RAM 全部保留（暖開機偵測、多合卡選單、遊戲內重置都靠這個）
 - **Battery Save** — 卡匣電池存檔（NROM/MMC1/MMC3/MMC5/FME-7）：啟動時讀取與 ROM 同名的 `.sav`，每 30 秒自動存檔、關閉模擬器時再寫回
 - **Headless 模式** — 支援無視窗執行以進行自動化測試
@@ -42,15 +42,15 @@ PPU/APU、9 種 mapper。`unsafe` 只出現在 `main.rs` 的兩個 Win32 FFI 呼
 
 | 項目 | 數字 | 出處 |
 | --- | --- | --- |
-| 單元／契約測試 | 56 個（存檔 round-trip、格式 pin、9 個 mapper） | `scripts/verify.ps1` |
+| 單元／契約測試 | 61 個（存檔 round-trip／原子載入、格式 pin、9 個 mapper、`FramePacer`） | `scripts/verify.ps1` |
 | ROM 回歸 | 63 個 test、實際開機 134 片 | `scripts/verify.ps1 -Full` |
-| ROM 掃描盤點 | 290 片：103 PASS、4 FAIL、6 TIMEOUT、168 無 `$6000` 協定 | [`test-rom-coverage.md`](docs/test-rom-coverage.md) |
-| 畫面節奏（Mario, 20 s） | p50 16.62 ms、p99 18.44 ms，單核約 29% | [`architecture.md`](docs/architecture.md) §2.6 |
-| MMC3 CHR 同步（Kirby） | 3.87 → 2.72 ms/幀（−29%） | [`chr-banking.md`](docs/chr-banking.md) §5 |
-| CI | fmt + clippy + 2 個政策掃描；**不含行為測試**（[ADR-006](docs/design-decisions.md)） | `.github/workflows/verify.yml` |
+| ROM 掃描盤點 | 290 片：103 PASS、4 FAIL、6 TIMEOUT、168 無 `$6000` 協定 | [`test-rom-coverage.md`](docs/verification/test-rom-coverage.md) |
+| 畫面節奏（Mario, 20 s） | p50 16.62 ms、p99 18.44 ms，單核約 29%（`FramePacer` 具單元測試） | [`architecture.md`](docs/core/architecture.md) §2.6 |
+| MMC3 CHR 同步（Kirby） | 3.87 → 2.72 ms/幀（−29%） | [`chr-banking.md`](docs/core/chr-banking.md) §5 |
+| CI | fmt + clippy + 3 個政策掃描 + 61 個單元／契約測試；ROM 套件留本機（[ADR-010](docs/core/design-decisions.md)） | `.github/workflows/verify.yml` |
 
 已知缺口：DMA 仲裁未達 sub-cycle、`ppu_read_buffer` 卡住、MMC5 CHR bank / ExRAM /
-scanline IRQ 未實作——完整清單與根因在 [`test-rom-coverage.md`](docs/test-rom-coverage.md)。
+scanline IRQ 未實作——完整清單與根因在 [`test-rom-coverage.md`](docs/verification/test-rom-coverage.md)。
 
 ## 🎮 按鍵映射
 
@@ -68,7 +68,7 @@ scanline IRQ 未實作——完整清單與根因在 [`test-rom-coverage.md`](do
 
 ### 環境需求
 
-- **Rust 1.88+**（stable，`edition = "2024"`）
+- **Rust 1.100.0+**（stable，`edition = "2024"`，見 `Cargo.toml` 的 `rust-version`）
 - Windows / macOS / Linux
 
 ### 安裝與執行
@@ -95,7 +95,9 @@ HEADLESS_FRAMES=180 cargo run --release -- "path/to/rom.nes"
 
 ```
 src/
-├── main.rs           # 進入點（視窗 / headless），唯一的平台層
+├── main.rs           # 進入點（CLI / headless / 視窗派發）
+├── window.rs         # 桌面視窗（minifb）、輸入輪詢、熱鍵、Windows DPI/計時器
+├── pacer.rs          # 60.0988 Hz 音訊回饋畫面節奏（FramePacer）
 ├── nes.rs            # NesConsole：組裝各元件、step/step_frame、存讀檔
 ├── state.rs          # 存檔格式的 Writer/Reader（唯一的序列化 codec）
 ├── bus.rs            # 主匯流排、記憶體映射、DMA、NMI/IRQ 線
@@ -112,40 +114,36 @@ src/
 ├── apu.rs            # APU 入口（frame counter、混音）
 │   └── pulse/triangle/noise/dmc/sweep/envelope/constants.rs
 ├── audio.rs          # 即時音訊輸出（rodio）
-├── rom.rs            # iNES 解析 + mapper 分派
+├── rom.rs            # iNES 解析 + mapper 分派（含共用 PrgRam）
 │   └── mappers/      # 9 種 mapper 實作
 ├── cartridge.rs      # Cartridge 黑盒封裝
 ├── ram.rs            # 內部工作 RAM（2KB，含鏡像）
 └── joypad.rs         # NES 手柄（strobe latch + 序列讀出）
 ```
 
-本機測試 harness 與驗證腳本**不包含在 repo 內**（`testing/`、`scripts/`、`tools/` 在
-`.gitignore` 裡，只存在本機）；`docs/` 保留六份已定案文件，入口是
-[`docs/README.md`](docs/README.md)：架構（[architecture](docs/architecture.md)）、決策
-（[design-decisions](docs/design-decisions.md)）、功能驗證地圖
-（[verification](docs/verification.md)）、硬體時序（[hardware-timing](docs/hardware-timing.md)）、
-CHR 深潛（[chr-banking](docs/chr-banking.md)）與 ROM 覆蓋（[test-rom-coverage](docs/test-rom-coverage.md)）。
-上面 `src/` 的清單就是本 repo 的全部程式碼。
+除錯腳本、驗證腳本與版權測試 ROM（`scripts/`、`tools/`、`nes-test-roms-master/`）留在 `.gitignore`（只存在本機）；`testing/` 的 61 個單元／契約測試隨 repo 公開，CI 直接執行。`docs/` 依性質細分為 `core/`、`verification/`、`plans/` 與 `Rust_UI/`（GPUI 桌面前端提案），總入口是
+[`docs/README.md`](docs/README.md)：架構（[architecture](docs/core/architecture.md)）、決策
+（[design-decisions](docs/core/design-decisions.md)）、功能驗證地圖
+（[verification](docs/verification/verification.md)）、硬體時序（[hardware-timing](docs/core/hardware-timing.md)）、
+CHR 深潛（[chr-banking](docs/core/chr-banking.md)）、ROM 覆蓋（[test-rom-coverage](docs/verification/test-rom-coverage.md)）與 GPUI 前端藍圖（[Rust_UI](docs/Rust_UI/README.md)）。
+上面 `src/` 的清單就是本 repo 的全部產品程式碼。
 
 ## 🧪 執行測試
 
-所有測試（單元測試、存檔 round-trip、blargg ROM 回歸、畫面 golden）都放在本機的
-`testing/`，由 Cargo feature `local_harness` 控制。因為 `testing/` 不發布，clone 下來的
-repo 直接跑 `cargo test` 會是 0 tests（這是刻意設計：`src/` 不含測試程式碼，CI 只驗
-編譯與 lint）。要跑測試需要本機的 `testing/` 與該 feature：
+所有測試（單元測試、存檔 round-trip、blargg ROM 回歸、畫面 golden）集中放在 `testing/`，透過 `#[cfg(test)]` 掛入，不進入 release 產品建置。61 個不依賴外部 ROM 的單元／契約測試可直接在 `cargo test` 與 CI 執行；63 個依賴 `nes-test-roms-master/` 的 ROM 回歸與 golden 測試標記 `#[ignore]`，於本機執行：
 
 ```bash
-# 56 個測試（interrupt poll、schedule table、battery save、reset、mirroring、
-# bus/PPU/APU/joypad/mapper、sprite 評估、存檔 round-trip、ROM 標頭錯誤）
-cargo test --release --features local_harness
+# 61 個單元／契約測試（interrupt poll、schedule table、battery save、reset、mirroring、
+# bus/PPU/APU/joypad/mapper、sprite 評估、FramePacer、存檔 round-trip／原子載入、ROM 標頭錯誤）
+cargo test
 
-# ROM 回歸 + 畫面 golden（63 個測試，實際啟動 134 片 ROM，約 35 秒）
-cargo test --release --features local_harness -- --ignored
+# ROM 回歸 + 畫面 golden（63 個測試，實際啟動 134 片 ROM，約 31 秒，需本機 ROM）
+cargo test --release -- --ignored
 ```
 
 `testing/` 內的檔案（`mod.rs`、`*_tests.rs`、`rom_tests.rs`、`frame_tests.rs`、
 `golden_frames.txt`）透過 `src/main.rs` 與 `src/` 各模組的 `#[path]` 掛進來，只在
-`local_harness` feature 開啟時編譯；單元測試因此仍能存取模組私有欄位。`src/main.rs`
+`#[cfg(test)]` 時編譯；單元測試因此仍能存取模組私有欄位。`src/main.rs`
 只有一行測試模組宣告，產品路徑完全不含測試程式碼。
 
 ROM 回歸的每條路徑都指向 `nes-test-roms-master/`，而且**缺檔會讓測試失敗**（不再印
@@ -153,7 +151,7 @@ ROM 回歸的每條路徑都指向 `nes-test-roms-master/`，而且**缺檔會�
 `--nocapture` 數出來。`diag_sweep_dir` 是 opt-in 的覆蓋度掃描：沒設 `SWEEP_DIR` 時它
 只印一行提示就結束，不會拖慢回歸 suite。
 
-目前本機 harness 全綠（51 個單元測試 + 63 個 ROM/golden 測試，0 失敗）：
+目前本機 harness 全綠（61 個單元測試 + 63 個 ROM/golden 測試，0 失敗）：
 
 | 套件 | 結果 |
 |------|------|
@@ -172,15 +170,15 @@ ROM 回歸的每條路徑都指向 `nes-test-roms-master/`，而且**缺檔會�
 
 ```bash
 # PowerShell
-$env:REGEN_GOLDEN=1; cargo test --release --features local_harness -- --ignored golden_frames
+$env:REGEN_GOLDEN=1; cargo test --release -- --ignored golden_frames
 # bash
-REGEN_GOLDEN=1 cargo test --release --features local_harness -- --ignored golden_frames
+REGEN_GOLDEN=1 cargo test --release -- --ignored golden_frames
 ```
 
 ## 🏗️ 架構說明
 
 模組分層、資料流與 Rust 寫作慣例的完整說明見
-[`docs/architecture.md`](docs/architecture.md)。以下只列各元件的重點。
+[`docs/core/architecture.md`](docs/core/architecture.md)。以下只列各元件的重點。
 
 ### CPU (6502)
 - 暫存器：A, X, Y, PC, SP, P (status)
@@ -234,9 +232,9 @@ CHR 同步的取捨：mapper 寫入後立即同步到 PPU 的 8 KiB CHR 副本�
   cycle 相位與 OAM/DMC 仲裁仍未 sub-cycle 精確，`sprdma_and_dmc_dma`、
   `dma_2007_read`、`dma_4016_read`、`double_2007_read` 尚未對上硬體輸出。
 - Reset 已實作（`NesConsole::reset`）：CPU 7-cycle 重置序列、PPU/APU 暫存器歸零、APU 重播最後一次 `$4017` 值。mapper 端只有 MMC1（shift register / control）與 MMC3（bank/IRQ 暫存器）會重設，其餘 mapper 假設遊戲在 reset handler 內自己重寫 bank；重置也不清 VRAM/OAM/調色盤/RAM。
-- 沒有 vsync：minifb 0.29 仍不提供——`WindowOptions` 沒有這個欄位，`set_target_fps()` 只是 sleep 形式的限速；Windows 後端是 GDI `StretchDIBits`（`InvalidateRect` + message loop），不等待 vblank。畫面由 DWM 以螢幕更新率合成。NES 是 60.0988 Hz、60 Hz 螢幕是 60.000 Hz，所以每約 10 秒會有一格被重複顯示（所有以音訊為時鐘、未做動態取樣率補償的模擬器都一樣）；拖動視窗時主迴圈被 Windows 的 modal message loop 擋住，音訊會短暫斷掉，放開後節奏會自動補回。
+- 沒有 vsync：minifb 本專案使用 0.24，上游至 0.29 仍不提供——`WindowOptions` 沒有這個欄位，`set_target_fps()` 只是 sleep 形式的限速；Windows 後端是 GDI `StretchDIBits`（`InvalidateRect` + message loop），不等待 vblank。畫面由 DWM 以螢幕更新率合成。NES 是 60.0988 Hz、60 Hz 螢幕是 60.000 Hz，所以每約 10 秒會有一格被重複顯示（所有以音訊為時鐘、未做動態取樣率補償的模擬器都一樣）；拖動視窗時主迴圈被 Windows 的 modal message loop 擋住，音訊會短暫斷掉，放開後節奏會自動補回。
 - 只支援 NTSC；`pal_apu_tests`、`nes15-PAL` 這類 PAL 時序的 ROM 不適用。
-- 測試程式碼全部放在本機 `testing/`（不發布），clone 下來 `cargo test` 會是 0 tests。
+- 依賴第三方版權 ROM 的 63 個回歸測試（`nes-test-roms-master/`）標記 `#[ignore]`，需於本機放齊 ROM 後執行 `cargo test --release -- --ignored`。
 - 除錯腳本與驗證腳本（`tools/`、`scripts/`）留在本機；`docs/` 收錄核心架構與硬體時序規格文件。
 
 ## 📝 License
