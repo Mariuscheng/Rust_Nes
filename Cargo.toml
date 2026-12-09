@@ -9,12 +9,6 @@ license = "MIT"
 minifb = "0.24"
 rodio = "0.17"
 
-[features]
-# Enables the local-only test harness in `testing/` (unit tests, blargg ROM
-# suite and golden frames). That directory is not published, so the feature is
-# off by default: a fresh clone builds — and `cargo test` runs nothing — without it.
-local_harness = []
-
 # 品質閘門的唯一真實來源：AGENTS.md 只解釋意圖與例外程序，不重複這裡的規則。
 [lints.clippy]
 all = { level = "deny", priority = -1 }

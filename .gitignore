@@ -19,8 +19,9 @@ savestate.dat
 *.ferrite-bak
 *.bak
 
-# Local-only test harness (not published to GitHub)
-/testing/
+# Local scratch scripts & third-party notes inside testing/ (Rust test files are published)
+/testing/scripts/
+/testing/blargg_cpu_interrupts_readme.txt
 
 # Local tooling: verification script and opcode checker stay off GitHub.
 /scripts/
